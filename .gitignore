@@ -1,0 +1,63 @@
+# ==========================================
+# 本專案打包產出 (單一執行檔 >50MB，不進版控)
+# ==========================================
+/dist/
+/publish/
+publish_out/
+
+# ==========================================
+# 本機設定與敏感資訊 (避免誤傳資料庫 IP / 帳密)
+# ==========================================
+config.json
+*.local.json
+.env
+.env.*
+
+# ==========================================
+# .NET / Visual Studio 編譯與暫存檔
+# ==========================================
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Ll]og/
+[Ll]ogs/
+TestResults/
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# ==========================================
+# IDE / 編輯器設定與快取
+# ==========================================
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.dbmdl
+*.jfm
+
+# ==========================================
+# Windows / macOS 系統與暫存檔
+# ==========================================
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+*.log
+*.tmp
+*.bak
+~$*

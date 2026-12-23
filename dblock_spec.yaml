@@ -1,0 +1,155 @@
+app:
+  name: SqlLockMonitor
+  title: "SQL Server Table Lock 監控與解除工具"
+  version: "1.0.0"
+  type: desktop_executable # 目標產出為獨立執行檔 (.exe)
+  platform: windows
+  tech_stack_suggestion:
+    - "Python (Tkinter / PySide6 + pyodbc) 打包為 PyInstaller 單一 .exe"
+    - "或 C# (.NET WinForms / WPF + Microsoft.Data.SqlClient)"
+
+connection:
+  defaults:
+    server_ip: "192.168.1.4"
+    port: 1433
+    username: "administrator"
+    password: "" # 預設空白，避免明文寫死密碼
+    database: "master" # 預設連至 master，不切換 DB 直接查全站 Lock
+    trust_server_certificate: true
+    timeout_seconds: 10
+  auth_mode: sql_server_authentication # 帳密登入
+  security_note:
+    - "查詢 Lock 至少需 VIEW SERVER STATE 權限"
+    - "刪除 Lock (KILL) 需 sysadmin 或 ALTER ANY CONNECTION 權限"
+
+ui_layout:
+  window:
+    width: 1024
+    height: 640
+    resizable: true
+
+  sections:
+    - id: connection_panel
+      title: "連線設定"
+      fields:
+        - id: txt_ip
+          label: "伺服器 IP / Instance"
+          type: text
+          default: "192.168.1.4"
+          required: true
+        - id: txt_username
+          label: "帳號"
+          type: text
+          default: "administrator"
+          required: true
+        - id: txt_password
+          label: "密碼"
+          type: password
+          mask_char: "*"
+          default: ""
+          required: true
+      actions:
+        - id: btn_query
+          label: "查詢 Table Lock"
+          style: primary
+        - id: btn_kill_selected
+          label: "刪除選取的 Lock (KILL)"
+          style: danger
+          enabled_when: "table_has_selection"
+
+    - id: filter_panel
+      title: "篩選條件 (前端過濾)"
+      fields:
+        - id: chk_only_blocking
+          label: "只顯示阻塞中 (WAIT / Blocker)"
+          type: checkbox
+          default: false
+        - id: txt_filter_db
+          label: "資料庫名稱篩選"
+          type: text
+          default: ""
+
+    - id: result_grid
+      title: "鎖定清單"
+      type: data_table
+      selection_mode: single_row
+      columns:
+        - field: session_id
+          header: "SPID"
+          width: 70
+        - field: blocking_session_id
+          header: "Blocker ID"
+          width: 90
+        - field: database_name
+          header: "資料庫"
+          width: 140
+        - field: object_name
+          header: "Table / Object ID"
+          width: 180
+        - field: resource_type
+          header: "資源類型"
+          width: 90
+        - field: lock_mode
+          header: "鎖定模式"
+          width: 90
+        - field: lock_status
+          header: "狀態"
+          width: 80
+        - field: login_name
+          header: "連線帳號"
+          width: 120
+        - field: host_name
+          header: "來源電腦"
+          width: 120
+        - field: sql_text
+          header: "執行中的 SQL"
+          width: 300
+
+    - id: status_bar
+      type: footer
+      displays:
+        - "連線狀態 (成功 / 失敗 / 查詢中)"
+        - "目前筆數與最後更新時間"
+
+core_logic:
+  query_locks:
+    description: "不切換資料庫，從 sys.dm_tran_locks 撈取目前所有 OBJECT/PAGE/KEY 層級的鎖定與對應 SQL"
+    sql_template: |
+      SELECT
+          tl.request_session_id AS session_id,
+          ISNULL(r.blocking_session_id, 0) AS blocking_session_id,
+          DB_NAME(tl.resource_database_id) AS database_name,
+          CAST(tl.resource_associated_entity_id AS VARCHAR(50)) AS object_name,
+          tl.resource_type,
+          tl.request_mode AS lock_mode,
+          tl.request_status AS lock_status,
+          s.login_name,
+          s.host_name,
+          SUBSTRING(st.text, 1, 500) AS sql_text
+      FROM sys.dm_tran_locks tl
+      LEFT JOIN sys.dm_exec_sessions s
+          ON tl.request_session_id = s.session_id
+      LEFT JOIN sys.dm_exec_requests r
+          ON tl.request_session_id = r.session_id
+      OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) st
+      WHERE tl.resource_type IN ('OBJECT', 'PAGE', 'KEY')
+      ORDER BY
+          CASE WHEN tl.request_status = 'WAIT' THEN 0 ELSE 1 END,
+          tl.request_session_id;
+
+  kill_lock:
+    description: "強制結束指定的 Session ID 以釋放鎖定"
+    validation:
+      - "禁止 KILL 自己目前的連線 (@@SPID)"
+      - "禁止 KILL 系統背景程序 (SPID <= 50)"
+      - "執行前必須跳出確認對話框，顯示 SPID、來源電腦與資料庫名稱"
+    sql_template: "KILL {session_id};"
+    post_action: "執行成功後，自動重新觸發 btn_query 重新整理清單"
+
+error_handling:
+  - condition: "連線逾時或拒絕連線"
+    action: "彈出錯誤視窗提示檢查 IP、Port 1433 或防火牆狀態"
+  - condition: "登入失敗 (錯誤碼 18456)"
+    action: "彈出錯誤視窗提示帳號或密碼錯誤"
+  - condition: "權限不足"
+    action: "提示需具備 VIEW SERVER STATE (查詢) 或 ALTER ANY CONNECTION / sysadmin (刪除) 權限"
